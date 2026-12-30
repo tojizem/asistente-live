@@ -3,171 +3,193 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Asistente LIVE</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lector LIVE</title>
+
 <style>
-*{box-sizing:border-box}
-body{background:#0c0d12;color:white;font:16px Arial;margin:0;padding:16px}
-main{max-width:550px;margin:auto}
-h1{font-size:26px;margin-bottom:5px}
-small{color:#a0a5b5}
-.panel{background:#181a23;border:1px solid #292d3a;border-radius:16px;padding:15px;margin:15px 0}
-input,select,button{width:100%;padding:12px;margin:6px 0;border-radius:10px;font-size:15px;border:1px solid #333746}
-input,select{background:#222532;color:white}
-button{background:#ed2855;color:white;font-weight:bold;border:0}
-.secundario{background:#303442}
-#chat{height:300px;overflow-y:auto}
-.mensaje{padding:12px;background:#282c39;border-radius:12px;margin:10px 0;line-height:1.5}
-.bot{background:#123b38;border-left:3px solid #29d8a0}
-.estado{color:#29d8a0;font-size:13px}
-.fila{display:flex;gap:10px}
+body{
+  background:#101116;
+  color:white;
+  font-family:Arial;
+  max-width:500px;
+  margin:auto;
+  padding:20px;
+}
+.panel{
+  background:#20232d;
+  padding:15px;
+  border-radius:15px;
+  margin:15px 0;
+}
+input,select,button{
+  width:100%;
+  padding:13px;
+  margin:7px 0;
+  border-radius:10px;
+  box-sizing:border-box;
+  font-size:16px;
+}
+input,select{
+  background:#303440;
+  color:white;
+  border:1px solid #555;
+}
+button{
+  background:#ff315f;
+  color:white;
+  border:none;
+  font-weight:bold;
+}
+#chat{
+  height:280px;
+  overflow:auto;
+}
+.mensaje{
+  background:#303440;
+  padding:12px;
+  margin:8px 0;
+  border-radius:10px;
+}
+small{color:#aaa}
 </style>
 </head>
+
 <body>
-<main>
-<h1>🎙️ Asistente LIVE</h1>
-<small>Versión 2.0 • Español peruano</small>
+
+<h1>🎙️ Lector LIVE</h1>
+<small>Lee los comentarios en voz alta</small>
 
 <div class="panel">
-<span class="estado" id="estado">● Listo para responder</span>
+  <label>Selecciona una voz</label>
+  <select id="voces"></select>
+
+  <label>Velocidad de lectura</label>
+  <input type="range" id="velocidad"
+  min="0.6" max="1.5" step="0.1" value="1">
 </div>
 
 <div class="panel">
-<label>Voz artificial</label>
-<select id="voces"></select>
-
-<label>Velocidad</label>
-<input type="range" id="velocidad" min="0.7" max="1.3" step="0.05" value="0.95">
-
-<label>Tono</label>
-<input type="range" id="tono" min="0.6" max="1.4" step="0.1" value="0.8">
-
-<label>Personalidad</label>
-<select id="estilo">
-<option value="peruano">Peruano y bromista</option>
-<option value="tranquilo">Relajado y amigable</option>
-<option value="serio">Serio y respetuoso</option>
-</select>
+  <small id="estado">Listo para leer</small>
 </div>
 
 <div class="panel" id="chat">
-<small>Esperando comentarios...</small>
+  Esperando comentarios...
 </div>
 
 <div class="panel">
-<input id="comentario" placeholder="Escribe un comentario...">
-<button onclick="responder()">Enviar y hablar</button>
-<div class="fila">
-<button class="secundario" onclick="repetir()">🔊 Repetir</button>
-<button class="secundario" onclick="detener()">⏹ Detener</button>
+  <input id="usuario" placeholder="Nombre del espectador">
+
+  <input id="comentario"
+  placeholder="Escribe un comentario">
+
+  <button onclick="agregarComentario()">
+    Enviar y leer
+  </button>
+
+  <button onclick="detener()">
+    ⏹ Detener lectura
+  </button>
 </div>
-</div>
-</main>
 
 <script>
-let ultima="";
-let tema="";
-let historial=[];
+let cola=[];
+let leyendo=false;
+let generacion=0;
 
 function cargarVoces(){
-let selector=document.getElementById("voces");
-let anterior=selector.value;
-selector.innerHTML="";
-let voces=speechSynthesis.getVoices()
-.filter(v=>v.lang.toLowerCase().startsWith("es"));
+  let selector=document.getElementById("voces");
+  selector.innerHTML="";
 
-voces.forEach(v=>{
-let o=document.createElement("option");
-o.value=v.name;
-o.textContent=v.name+" ("+v.lang+")";
-selector.appendChild(o);
-});
-if(!voces.length)selector.add(new Option("Predeterminada",""));
-if(anterior)selector.value=anterior;
+  let voces=speechSynthesis.getVoices()
+    .filter(v=>v.lang.toLowerCase().startsWith("es"));
+
+  voces.forEach(v=>{
+    let opcion=document.createElement("option");
+    opcion.value=v.name;
+    opcion.textContent=v.name;
+    selector.appendChild(opcion);
+  });
+
+  if(!voces.length){
+    selector.add(new Option("Voz predeterminada",""));
+  }
 }
+
 cargarVoces();
 speechSynthesis.onvoiceschanged=cargarVoces;
 
-function hablar(texto){
-speechSynthesis.cancel();
-let voz=new SpeechSynthesisUtterance(texto);
-voz.lang="es-PE";
-voz.pitch=Number(document.getElementById("tono").value);
-voz.rate=Number(document.getElementById("velocidad").value);
-voz.voice=speechSynthesis.getVoices().find(
-v=>v.name===document.getElementById("voces").value
-)||null;
-voz.onstart=()=>estado.textContent="● Hablando";
-voz.onend=()=>estado.textContent="● Listo para responder";
-speechSynthesis.speak(voz);
+function agregarComentario(){
+  let usuario=document.getElementById("usuario");
+  let campo=document.getElementById("comentario");
+  let texto=campo.value.trim();
+
+  if(!texto || texto.length>300) return;
+  if(/https?:\\/\\/|www\\./i.test(texto)) return;
+
+  let nombre=usuario.value.trim()||"Espectador";
+
+  let mensaje=document.createElement("div");
+  mensaje.className="mensaje";
+  mensaje.textContent=nombre+": "+texto;
+
+  let chat=document.getElementById("chat");
+  chat.appendChild(mensaje);
+  chat.scrollTop=chat.scrollHeight;
+
+  cola.push(texto);
+  campo.value="";
+
+  leerSiguiente();
 }
 
-function generar(texto){
-let t=texto.toLowerCase();
-let estilo=document.getElementById("estilo").value;
-let causa=estilo==="peruano"?", causa":"";
-let r=[];
+function leerSiguiente(){
+  if(leyendo || cola.length===0) return;
 
-if(/lluvia|lloviendo|lluvioso/.test(t)){
-tema="lluvia";
-r=[
-"Por aquí no puedo consultar el clima"+causa+". ¿Está lloviendo por tu zona?",
-"Parece que por tu zona está lloviendo"+causa+". ¿Hace frío también?"
-];
-}else if(tema==="lluvia" && /sí|si|está|esta|bastante/.test(t)){
-r=["Entonces está lloviendo por tu zona"+causa+". ¡Cuídate mucho!"];
-}else if(/ceviche/.test(t)){
-tema="comida";
-r=[
-"¡Un buen ceviche siempre cae bien"+causa+"! ¿Con bastante limón?",
-"El ceviche peruano es buenazo. ¿Cuál es tu favorito?"
-];
-}else if(/hola|saludos|salúdame/.test(t)){
-r=["¡Buenas"+causa+"! Bienvenido al directo.","¡Qué gusto tenerte por aquí"+causa+"!"];
-}else if(/cómo estás|como estas/.test(t)){
-r=["Todo tranquilo"+causa+". ¿Cómo va tu día?"];
-}else if(/gracias/.test(t)){
-r=["¡De nada"+causa+"! Gracias por participar."];
-}else{
-r=[
-"Te leo"+causa+". Cuéntame un poquito más.",
-"Buena pregunta. ¿Qué opinas tú?",
-"Interesante"+causa+". Sigamos conversando."
-];
-}
-return r[Math.floor(Math.random()*r.length)];
+  leyendo=true;
+  let actual=generacion;
+  let texto=cola.shift();
+
+  let voz=new SpeechSynthesisUtterance(texto);
+
+  voz.lang="es-PE";
+  voz.rate=Number(
+    document.getElementById("velocidad").value
+  );
+
+  voz.voice=speechSynthesis.getVoices().find(
+    v=>v.name===document.getElementById("voces").value
+  )||null;
+
+  document.getElementById("estado").textContent=
+    "Leyendo comentario...";
+
+  voz.onend=()=>{
+    if(actual!==generacion) return;
+    leyendo=false;
+    document.getElementById("estado").textContent=
+      "Esperando comentarios...";
+    leerSiguiente();
+  };
+
+  voz.onerror=voz.onend;
+  speechSynthesis.speak(voz);
 }
 
-function agregar(texto,bot){
-let div=document.createElement("div");
-div.className="mensaje"+(bot?" bot":"");
-div.textContent=(bot?"🤖 Asistente: ":"👤 Espectador: ")+texto;
-let chat=document.getElementById("chat");
-chat.appendChild(div);
-chat.scrollTop=chat.scrollHeight;
-}
-
-function responder(){
-let campo=document.getElementById("comentario");
-let texto=campo.value.trim();
-if(!texto)return;
-ultima=generar(texto);
-historial.push({comentario:texto,respuesta:ultima});
-agregar(texto,false);
-agregar(ultima,true);
-hablar(ultima);
-campo.value="";
-}
-
-function repetir(){if(ultima)hablar(ultima)}
 function detener(){
-speechSynthesis.cancel();
-estado.textContent="● Voz detenida";
+  generacion++;
+  cola=[];
+  leyendo=false;
+  speechSynthesis.cancel();
+
+  document.getElementById("estado").textContent=
+    "Lectura detenida";
 }
 
-document.getElementById("comentario").addEventListener("keydown",e=>{
-if(e.key==="Enter")responder();
+document.getElementById("comentario")
+.addEventListener("keydown",e=>{
+  if(e.key==="Enter") agregarComentario();
 });
 </script>
+
 </body>
 </html>

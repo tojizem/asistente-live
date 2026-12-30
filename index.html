@@ -3,196 +3,171 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Asistente LIVE</title>
-
 <style>
-body {
-  font-family: Arial, sans-serif;
-  background: #101116;
-  color: white;
-  padding: 20px;
-  max-width: 500px;
-  margin: auto;
-}
-h1 { text-align: center; }
-.panel {
-  background: #20222b;
-  padding: 15px;
-  border-radius: 15px;
-  margin-bottom: 15px;
-}
-input, select, button {
-  width: 100%;
-  padding: 13px;
-  margin: 6px 0;
-  border-radius: 10px;
-  border: none;
-  box-sizing: border-box;
-  font-size: 16px;
-}
-button {
-  background: #ff315f;
-  color: white;
-  font-weight: bold;
-}
-#chat {
-  height: 260px;
-  overflow-y: auto;
-}
-.mensaje {
-  background: #343743;
-  padding: 10px;
-  border-radius: 10px;
-  margin-bottom: 10px;
-}
-.asistente { background: #16423e; }
-small { color: #bbb; }
+*{box-sizing:border-box}
+body{background:#0c0d12;color:white;font:16px Arial;margin:0;padding:16px}
+main{max-width:550px;margin:auto}
+h1{font-size:26px;margin-bottom:5px}
+small{color:#a0a5b5}
+.panel{background:#181a23;border:1px solid #292d3a;border-radius:16px;padding:15px;margin:15px 0}
+input,select,button{width:100%;padding:12px;margin:6px 0;border-radius:10px;font-size:15px;border:1px solid #333746}
+input,select{background:#222532;color:white}
+button{background:#ed2855;color:white;font-weight:bold;border:0}
+.secundario{background:#303442}
+#chat{height:300px;overflow-y:auto}
+.mensaje{padding:12px;background:#282c39;border-radius:12px;margin:10px 0;line-height:1.5}
+.bot{background:#123b38;border-left:3px solid #29d8a0}
+.estado{color:#29d8a0;font-size:13px}
+.fila{display:flex;gap:10px}
 </style>
 </head>
-
 <body>
-
+<main>
 <h1>🎙️ Asistente LIVE</h1>
+<small>Versión 2.0 • Español peruano</small>
 
 <div class="panel">
-  <small>Simulador de comentarios de TikTok</small>
+<span class="estado" id="estado">● Listo para responder</span>
 </div>
 
 <div class="panel">
-  <label>Seleccionar voz masculina</label>
-  <select id="voces"></select>
+<label>Voz artificial</label>
+<select id="voces"></select>
 
-  <label>Personalidad</label>
-  <select id="personalidad">
-    <option value="peruano">Peruano y bromista</option>
-    <option value="neutral">Amigable y neutral</option>
-  </select>
+<label>Velocidad</label>
+<input type="range" id="velocidad" min="0.7" max="1.3" step="0.05" value="0.95">
+
+<label>Tono</label>
+<input type="range" id="tono" min="0.6" max="1.4" step="0.1" value="0.8">
+
+<label>Personalidad</label>
+<select id="estilo">
+<option value="peruano">Peruano y bromista</option>
+<option value="tranquilo">Relajado y amigable</option>
+<option value="serio">Serio y respetuoso</option>
+</select>
 </div>
 
 <div class="panel" id="chat">
-  <small>Esperando comentarios...</small>
+<small>Esperando comentarios...</small>
 </div>
 
 <div class="panel">
-  <input id="comentario"
-  placeholder="Escribe un comentario">
-
-  <button onclick="responder()">
-    Enviar y escuchar respuesta
-  </button>
-
-  <button onclick="repetir()">
-    🔊 Repetir respuesta
-  </button>
+<input id="comentario" placeholder="Escribe un comentario...">
+<button onclick="responder()">Enviar y hablar</button>
+<div class="fila">
+<button class="secundario" onclick="repetir()">🔊 Repetir</button>
+<button class="secundario" onclick="detener()">⏹ Detener</button>
 </div>
+</div>
+</main>
 
 <script>
-let ultimaRespuesta = "";
+let ultima="";
+let tema="";
+let historial=[];
 
-function cargarVoces() {
-  let lista = document.getElementById("voces");
-  lista.innerHTML = "";
+function cargarVoces(){
+let selector=document.getElementById("voces");
+let anterior=selector.value;
+selector.innerHTML="";
+let voces=speechSynthesis.getVoices()
+.filter(v=>v.lang.toLowerCase().startsWith("es"));
 
-  let voces = speechSynthesis.getVoices();
-
-  voces.filter(v => v.lang.startsWith("es"))
-  .forEach(v => {
-    let opcion = document.createElement("option");
-    opcion.value = v.name;
-    opcion.textContent = v.name;
-    lista.appendChild(opcion);
-  });
-
-  if (!lista.options.length) {
-    lista.add(new Option("Voz predeterminada", ""));
-  }
+voces.forEach(v=>{
+let o=document.createElement("option");
+o.value=v.name;
+o.textContent=v.name+" ("+v.lang+")";
+selector.appendChild(o);
+});
+if(!voces.length)selector.add(new Option("Predeterminada",""));
+if(anterior)selector.value=anterior;
 }
-
 cargarVoces();
-speechSynthesis.onvoiceschanged = cargarVoces;
+speechSynthesis.onvoiceschanged=cargarVoces;
 
-function hablar(texto) {
-  speechSynthesis.cancel();
-
-  let voz = new SpeechSynthesisUtterance(texto);
-  let nombre = document.getElementById("voces").value;
-
-  voz.voice = speechSynthesis.getVoices()
-    .find(v => v.name === nombre) || null;
-
-  voz.lang = "es-PE";
-  voz.pitch = 0.8;
-  voz.rate = 0.95;
-
-  speechSynthesis.speak(voz);
+function hablar(texto){
+speechSynthesis.cancel();
+let voz=new SpeechSynthesisUtterance(texto);
+voz.lang="es-PE";
+voz.pitch=Number(document.getElementById("tono").value);
+voz.rate=Number(document.getElementById("velocidad").value);
+voz.voice=speechSynthesis.getVoices().find(
+v=>v.name===document.getElementById("voces").value
+)||null;
+voz.onstart=()=>estado.textContent="● Hablando";
+voz.onend=()=>estado.textContent="● Listo para responder";
+speechSynthesis.speak(voz);
 }
 
-function responder() {
-  let campo = document.getElementById("comentario");
-  let texto = campo.value.trim();
+function generar(texto){
+let t=texto.toLowerCase();
+let estilo=document.getElementById("estilo").value;
+let causa=estilo==="peruano"?", causa":"";
+let r=[];
 
-  if (!texto) return;
-
-  let mensaje = texto.toLowerCase();
-  let respuesta = "";
-
-  let peruano = document.getElementById(
-    "personalidad"
-  ).value === "peruano";
-
-  if (mensaje.includes("ceviche")) {
-    respuesta = peruano
-      ? "Claro, causa. Un buen ceviche peruano siempre es bienvenido."
-      : "Sí, el ceviche peruano es delicioso.";
-  }
-  else if (
-    mensaje.includes("lluvia") ||
-    mensaje.includes("llov")
-  ) {
-    respuesta = peruano
-      ? "Por aquí no puedo consultar el clima, causa. ¿Está lloviendo por tu zona?"
-      : "No puedo consultar el clima todavía.";
-  }
-  else if (mensaje.includes("hola")) {
-    respuesta = peruano
-      ? "Buenas, causa. Bienvenido al directo."
-      : "Hola, bienvenido al directo.";
-  }
-  else {
-    respuesta = peruano
-      ? "Gracias por comentar, causa. Seguimos conversando."
-      : "Gracias por participar en el directo.";
-  }
-
-  agregarMensaje("Espectador: " + texto, false);
-  agregarMensaje("Asistente: " + respuesta, true);
-
-  ultimaRespuesta = respuesta;
-  hablar(respuesta);
-
-  campo.value = "";
+if(/lluvia|lloviendo|lluvioso/.test(t)){
+tema="lluvia";
+r=[
+"Por aquí no puedo consultar el clima"+causa+". ¿Está lloviendo por tu zona?",
+"Parece que por tu zona está lloviendo"+causa+". ¿Hace frío también?"
+];
+}else if(tema==="lluvia" && /sí|si|está|esta|bastante/.test(t)){
+r=["Entonces está lloviendo por tu zona"+causa+". ¡Cuídate mucho!"];
+}else if(/ceviche/.test(t)){
+tema="comida";
+r=[
+"¡Un buen ceviche siempre cae bien"+causa+"! ¿Con bastante limón?",
+"El ceviche peruano es buenazo. ¿Cuál es tu favorito?"
+];
+}else if(/hola|saludos|salúdame/.test(t)){
+r=["¡Buenas"+causa+"! Bienvenido al directo.","¡Qué gusto tenerte por aquí"+causa+"!"];
+}else if(/cómo estás|como estas/.test(t)){
+r=["Todo tranquilo"+causa+". ¿Cómo va tu día?"];
+}else if(/gracias/.test(t)){
+r=["¡De nada"+causa+"! Gracias por participar."];
+}else{
+r=[
+"Te leo"+causa+". Cuéntame un poquito más.",
+"Buena pregunta. ¿Qué opinas tú?",
+"Interesante"+causa+". Sigamos conversando."
+];
+}
+return r[Math.floor(Math.random()*r.length)];
 }
 
-function agregarMensaje(texto, asistente) {
-  let div = document.createElement("div");
-  div.className = "mensaje";
-
-  if (asistente) {
-    div.classList.add("asistente");
-  }
-
-  div.textContent = texto;
-
-  let chat = document.getElementById("chat");
-  chat.appendChild(div);
-  chat.scrollTop = chat.scrollHeight;
+function agregar(texto,bot){
+let div=document.createElement("div");
+div.className="mensaje"+(bot?" bot":"");
+div.textContent=(bot?"🤖 Asistente: ":"👤 Espectador: ")+texto;
+let chat=document.getElementById("chat");
+chat.appendChild(div);
+chat.scrollTop=chat.scrollHeight;
 }
 
-function repetir() {
-  if (ultimaRespuesta) hablar(ultimaRespuesta);
+function responder(){
+let campo=document.getElementById("comentario");
+let texto=campo.value.trim();
+if(!texto)return;
+ultima=generar(texto);
+historial.push({comentario:texto,respuesta:ultima});
+agregar(texto,false);
+agregar(ultima,true);
+hablar(ultima);
+campo.value="";
 }
+
+function repetir(){if(ultima)hablar(ultima)}
+function detener(){
+speechSynthesis.cancel();
+estado.textContent="● Voz detenida";
+}
+
+document.getElementById("comentario").addEventListener("keydown",e=>{
+if(e.key==="Enter")responder();
+});
 </script>
-
 </body>
 </html>
